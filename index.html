@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuralPulse 3D — Interactive Neural Network Visualizer</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%2338e8ff'/%3E%3Cstop offset='70%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23090e1c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23070b18'/%3E%3Cpath d='M16 20 L32 32 L16 44 M32 32 L48 18 M32 32 L48 46' stroke='%2338e8ff' stroke-width='3' stroke-linecap='round' fill='none' opacity='0.75'/%3E%3Ccircle cx='16' cy='20' r='5' fill='%2338e8ff'/%3E%3Ccircle cx='16' cy='44' r='5' fill='%23ff4fd8'/%3E%3Ccircle cx='32' cy='32' r='7' fill='url(%23g)'/%3E%3Ccircle cx='48' cy='18' r='5' fill='%23a78bfa'/%3E%3Ccircle cx='48' cy='46' r='5' fill='%2338e8ff'/%3E%3C/svg%3E"
+  />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <!-- Full-bleed 3D WebGL Viewport -->
+  <div id="viewport" aria-label="3D Neural Network Visualization"></div>
+
+  <!-- Restore HUD button (visible only when HUD is hidden) -->
+  <button
+    id="hud-restore-btn"
+    class="hud-restore-btn"
+    type="button"
+    title="Show HUD (H)"
+    aria-label="Show HUD"
+  >
+    <span class="dot-live"></span>
+    <span>Show HUD</span>
+    <kbd>H</kbd>
+  </button>
+
+  <!-- Translucent HUD Overlay -->
+  <div id="hud-overlay" class="hud-overlay">
+    <!-- Top Telemetry Bar -->
+    <header class="hud-panel top-bar" aria-label="Telemetry and quick controls">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-ring"></span>
+          <span class="brand-core"></span>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">NeuralPulse <span class="accent-cyan">3D</span></h1>
+          <span id="arch-badge" class="arch-badge" title="Current layer architecture">4 &rarr; 6 &rarr; 6 &rarr; 3</span>
+        </div>
+      </div>
+
+      <div class="kpi-strip" aria-label="Network metrics">
+        <div class="kpi-item">
+          <span class="kpi-label">Neurons</span>
+          <span id="kpi-neurons" class="kpi-value">19</span>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">Synapses</span>
+          <span id="kpi-synapses" class="kpi-value">78</span>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">Pulses</span>
+          <span id="kpi-pulses" class="kpi-value">0</span>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">Loss</span>
+          <span id="kpi-loss" class="kpi-value">—</span>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">FPS</span>
+          <span id="kpi-fps" class="kpi-value">60</span>
+        </div>
+      </div>
+
+      <div class="quick-actions" role="toolbar" aria-label="Viewport actions">
+        <button id="btn-autorotate" class="chip-btn active" type="button" aria-pressed="true" title="Toggle Auto-Rotate">
+          Auto-Rotate
+        </button>
+        <button id="btn-bloom" class="chip-btn active" type="button" aria-pressed="true" title="Toggle Bloom Glow">
+          Bloom
+        </button>
+        <button id="btn-reset-view" class="chip-btn" type="button" title="Reset Camera (R)">
+          Reset View
+        </button>
+        <button id="btn-hide-hud" class="chip-btn" type="button" title="Hide HUD (H)">
+          Hide HUD
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Control Panel -->
+    <aside class="hud-panel left-panel" aria-label="Network Controls">
+      <!-- Section: Inference Pulse -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2 class="section-title">Inference Pulse</h2>
+          <span id="pulse-status-pill" class="status-pill live">Streaming</span>
+        </div>
+
+        <div class="pulse-btn-row">
+          <button id="btn-step-pulse" class="primary-glow-btn" type="button" title="Trigger single inference pulse (Space)">
+            <span class="btn-pulse-dot" aria-hidden="true"></span>
+            Step Pulse
+          </button>
+          <button id="btn-continuous" class="toggle-btn active" type="button" aria-pressed="true">
+            Continuous
+          </button>
+        </div>
+
+        <label class="switch-row" for="toggle-training">
+          <span class="switch-copy">
+            <span class="switch-label">Live Training</span>
+            <span class="switch-sub">Backprop weight updates</span>
+          </span>
+          <span class="switch-control">
+            <input id="toggle-training" type="checkbox" />
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </span>
+        </label>
+
+        <div class="control-group">
+          <span class="control-label">Input Pattern</span>
+          <div class="segmented-group" id="input-mode-group" role="group" aria-label="Input Pattern">
+            <button class="seg-btn active" type="button" data-mode="wave" aria-pressed="true">Wave</button>
+            <button class="seg-btn" type="button" data-mode="random" aria-pressed="false">Random</button>
+            <button class="seg-btn" type="button" data-mode="spike" aria-pressed="false">Spike</button>
+          </div>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-header">
+            <label for="slider-pulse-speed">Pulse Speed</label>
+            <span id="val-pulse-speed" class="slider-val">1.0x</span>
+          </div>
+          <input
+            id="slider-pulse-speed"
+            class="range-input"
+            type="range"
+            min="0.4"
+            max="2.4"
+            step="0.1"
+            value="1.0"
+          />
+        </div>
+      </section>
+
+      <!-- Section: Activation Function -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2 class="section-title">Activation Function</h2>
+        </div>
+        <div class="segmented-group" id="activation-group" role="group" aria-label="Activation Function">
+          <button class="seg-btn active" type="button" data-activation="relu" aria-pressed="true">ReLU</button>
+          <button class="seg-btn" type="button" data-activation="sigmoid" aria-pressed="false">Sigmoid</button>
+          <button class="seg-btn" type="button" data-activation="tanh" aria-pressed="false">Tanh</button>
+        </div>
+        <div id="activation-formula" class="formula-badge" aria-live="polite">f(x) = max(0, x)</div>
+      </section>
+
+      <!-- Section: Network Topology -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2 class="section-title">Network Topology</h2>
+        </div>
+
+        <div class="preset-grid" id="preset-group" role="group" aria-label="Topology Presets">
+          <button class="preset-btn" type="button" data-preset="compact">Compact</button>
+          <button class="preset-btn active" type="button" data-preset="classic">Classic</button>
+          <button class="preset-btn" type="button" data-preset="deep">Deep</button>
+          <button class="preset-btn" type="button" data-preset="wide">Wide</button>
+        </div>
+
+        <div class="sliders-stack">
+          <div class="slider-row">
+            <div class="slider-header">
+              <label for="slider-input-nodes">Input Nodes</label>
+              <span id="val-input-nodes" class="slider-val">4</span>
+            </div>
+            <input id="slider-input-nodes" class="range-input" type="range" min="2" max="8" step="1" value="4" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-header">
+              <label for="slider-hidden-layers">Hidden Layers</label>
+              <span id="val-hidden-layers" class="slider-val">2</span>
+            </div>
+            <input id="slider-hidden-layers" class="range-input" type="range" min="1" max="4" step="1" value="2" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-header">
+              <label for="slider-hidden-nodes">Hidden Nodes</label>
+              <span id="val-hidden-nodes" class="slider-val">6</span>
+            </div>
+            <input id="slider-hidden-nodes" class="range-input" type="range" min="2" max="10" step="1" value="6" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-header">
+              <label for="slider-output-nodes">Output Nodes</label>
+              <span id="val-output-nodes" class="slider-val">3</span>
+            </div>
+            <input id="slider-output-nodes" class="range-input" type="range" min="1" max="6" step="1" value="3" />
+          </div>
+        </div>
+
+        <button id="btn-randomize" class="secondary-btn" type="button">
+          Randomize Weights
+        </button>
+      </section>
+    </aside>
+
+    <!-- Right Node Inspector Panel -->
+    <aside class="hud-panel right-panel" aria-label="Node Inspector">
+      <div class="inspector-top">
+        <h2 class="section-title">Node Inspector</h2>
+        <div class="inspector-badge-wrap">
+          <span id="inspector-mode-badge" class="status-pill muted">Overview</span>
+          <button id="btn-unpin" class="unpin-btn hidden" type="button" title="Unpin selected node (Esc)">
+            Unpin
+          </button>
+        </div>
+      </div>
+
+      <!-- Idle / Overview state -->
+      <div id="inspector-empty" class="inspector-empty">
+        <p class="empty-hint">
+          Hover any neuron to preview live telemetry, or <strong>click</strong> to pin and inspect its synaptic connections.
+        </p>
+        <div class="output-summary">
+          <div class="subsection-header">
+            <span class="subsection-title">Live Output Layer</span>
+            <span id="output-act-label" class="subsection-meta">ReLU</span>
+          </div>
+          <div id="output-bars-list" class="output-bars-list"></div>
+        </div>
+      </div>
+
+      <!-- Active Node Detail View -->
+      <div id="inspector-detail" class="inspector-detail hidden">
+        <div class="node-identity">
+          <span id="node-layer-pill" class="layer-pill">Hidden 1</span>
+          <span id="node-coord" class="node-coord">L1 &middot; N2</span>
+        </div>
+
+        <div class="metric-grid">
+          <div class="metric-card">
+            <span class="metric-label">Activation</span>
+            <span id="metric-activation" class="metric-value cyan">0.000</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Pre-Act (z)</span>
+            <span id="metric-preact" class="metric-value">0.000</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Bias (b)</span>
+            <span id="metric-bias" class="metric-value">0.000</span>
+          </div>
+        </div>
+
+        <div class="activation-meter">
+          <div class="meter-header">
+            <span>Activation Strength</span>
+            <span id="meter-pct" class="meter-pct">0%</span>
+          </div>
+          <div class="meter-track">
+            <div id="meter-fill" class="meter-fill"></div>
+          </div>
+        </div>
+
+        <div class="synapse-section">
+          <div class="subsection-header">
+            <span class="subsection-title">Incoming Synapses</span>
+            <span id="incoming-count" class="subsection-meta">0</span>
+          </div>
+          <div id="incoming-list" class="synapse-list" role="list"></div>
+        </div>
+
+        <div class="synapse-section">
+          <div class="subsection-header">
+            <span class="subsection-title">Outgoing Synapses</span>
+            <span id="outgoing-count" class="subsection-meta">0</span>
+          </div>
+          <div id="outgoing-list" class="synapse-list" role="list"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom Legend -->
+    <footer class="hud-panel bottom-legend" aria-label="Visualization Legend">
+      <div class="legend-items">
+        <span class="legend-item">
+          <span class="legend-dot positive" aria-hidden="true"></span>
+          Positive weight
+        </span>
+        <span class="legend-item">
+          <span class="legend-dot negative" aria-hidden="true"></span>
+          Negative weight
+        </span>
+        <span class="legend-item">
+          <span class="legend-dot pulse" aria-hidden="true"></span>
+          Signal pulse
+        </span>
+      </div>
+      <div class="legend-divider" aria-hidden="true"></div>
+      <div class="legend-hint">
+        Drag to orbit &middot; Scroll to zoom &middot; Click neuron to inspect
+      </div>
+    </footer>
+  </div>
+
+  <!-- Floating Cursor Hover Tooltip -->
+  <div id="hover-tooltip" class="hover-tooltip hidden" role="status" aria-live="off"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
